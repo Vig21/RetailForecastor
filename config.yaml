@@ -1,0 +1,90 @@
+# ==================================================================
+# Perishable Produce Demand Forecasting & Cold-Chain Simulation Engine
+# Data: USDA Market News (terminal market prices), USDA AgTransport
+#       (refrigerated truck volumes & rates), Open-Meteo (origin weather)
+# ==================================================================
+
+data:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  results_dir: results
+  figures_dir: reports/figures
+
+scope:
+  markets:                      # USDA terminal markets (slug ids)
+    "2290": {city: Chicago, kind: fruit}
+    "2291": {city: Chicago, kind: vegetables}
+    "2292": {city: Chicago, kind: onions_potatoes}
+    "2306": {city: Los Angeles, kind: fruit}
+    "2307": {city: Los Angeles, kind: vegetables}
+    "2308": {city: Los Angeles, kind: onions_potatoes}
+  commodities: [Strawberries, Apples, Grapes, Oranges, Cantaloupes, Avocados,
+                Watermelons, Tomatoes, Cucumbers, Celery, Broccoli, Potatoes]
+  start_date: "2022-01-01"
+  holdout_days: 28
+
+# perishability profiles (typical commercial shelf life, days, refrigerated)
+shelf_life:
+  Strawberries: 7
+  Broccoli: 14
+  Cantaloupes: 14
+  Cucumbers: 12
+  Celery: 21
+  Grapes: 21
+  Tomatoes: 12
+  Avocados: 10
+  Oranges: 28
+  Watermelons: 18
+  Apples: 60
+  Potatoes: 90
+
+spark:
+  master: "local[2]"
+  driver_memory: "2g"
+  shuffle_partitions: 8
+
+features:
+  lags: [28, 35, 42, 56]
+  rolling_windows: [7, 28, 56]
+
+prophet:
+  weekly_seasonality: true
+  yearly_seasonality: true
+  daily_seasonality: false
+  seasonality_mode: multiplicative
+  uncertainty_samples: 200
+
+lightgbm:
+  params:
+    objective: regression      # continuous daily volumes (10k-lb units)
+    learning_rate: 0.05
+    num_leaves: 63
+    min_data_in_leaf: 40
+    feature_fraction: 0.85
+    bagging_fraction: 0.85
+    bagging_freq: 1
+    lambda_l2: 0.1
+    metric: rmse
+    verbosity: -1
+    seed: 42
+  num_boost_round: 400
+  early_stopping_rounds: 50
+
+shap:
+  sample_rows: 4000   # raise on larger machines
+
+simulation:
+  n_runs: 10000
+  horizon_days: 28
+  lead_time_days: {min: 2, mode: 4, max: 7}     # origin -> DC transit
+  service_z_grid: [0.0, 0.5, 1.0, 1.28, 1.65, 1.96, 2.33]
+  cost:
+    holding_per_unit_day: 0.005     # fraction of unit value/day (cold storage)
+    stockout_per_unit: 1.5          # lost margin + goodwill multiplier
+    order_fixed: 400.0              # $ per reefer truckload dispatch
+    spoilage_salvage: 0.10          # salvage fraction of unit value on expiry
+
+bigquery:
+  project: your-gcp-project
+  dataset: coldchain_forecasting
+  location: US

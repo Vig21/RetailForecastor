@@ -1,0 +1,13 @@
+pandas>=2.0
+numpy>=1.24
+pyarrow>=14.0
+pyyaml>=6.0
+requests>=2.31
+pyspark==3.5.4          # Java 11/17 required
+prophet>=1.1.5
+lightgbm>=4.0
+scikit-learn>=1.3
+shap>=0.44
+matplotlib>=3.7
+# optional cloud deployment
+# google-cloud-bigquery>=3.14
